@@ -2,6 +2,10 @@ data/
 data/*
 data/**
 
+debug_data/
+debug_data/*
+debug_data/**
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
