@@ -1,0 +1,37 @@
+:root{color-scheme:dark;--bg:#101923;--panel:#17232e;--line:#304353;--text:#dce7ed;--muted:#8ea5b4;--teal:#65d4cc;--amber:#e8b76d}*{box-sizing:border-box}body{margin:0;font:14px 'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column}button,input,textarea,select{font:inherit}button{color:var(--text);background:#223340;border:1px solid #3a5262;border-radius:5px;padding:9px 13px;cursor:pointer}button:hover:not(:disabled){border-color:var(--teal);color:var(--teal)}button:disabled{opacity:.36;cursor:default}button.primary{background:#65d4cc;color:#10252a;border-color:#65d4cc;font-weight:700}button.primary:hover{color:#10252a;background:#8ce6df}header.top{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#13202b;border-bottom:1px solid var(--line)}.brand{display:flex;gap:12px;align-items:center;font-size:23px;font-weight:700;letter-spacing:1.5px}.brand span{color:var(--teal)}.brand small{display:block;font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:2px}.topright{display:flex;gap:20px;align-items:center;font-size:11px}.offline{color:var(--teal)}.muted,.eyebrow{color:var(--muted)}.toolbar{display:flex;align-items:center;gap:9px;padding:11px 20px;border-bottom:1px solid var(--line);background:#192733}.sep{height:28px;border-left:1px solid var(--line);margin:0 5px}.spacer{flex:1}.layout{display:grid;grid-template-columns:240px minmax(0,1fr) 278px;flex:1;min-height:0}aside{background:var(--panel);padding:20px 16px;overflow:auto}.left{border-right:1px solid var(--line);display:flex;flex-direction:column}.right{border-left:1px solid var(--line)}.eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:700}h1{font-size:26px;margin:6px 0;font-weight:600}h2{font-size:16px;margin:10px 0 15px;font-weight:600}p{color:var(--muted);margin:5px 0}.count{float:right;color:var(--teal);font-size:13px}.doclist{flex:1;overflow:auto}.doc{display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;margin:4px 0;padding:11px 9px;overflow-wrap:anywhere}.doc small{display:block;font-size:11px;color:var(--muted);margin-top:5px}.doc.selected{background:#223e49;border-color:#41616a;border-left:3px solid var(--teal)}.leftfoot{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}.module{display:flex;align-items:center;gap:7px;font-size:11px;margin:13px 0}.module span{margin-left:auto;color:var(--muted)}.module i{width:7px;height:7px;border-radius:50%;background:var(--teal)}.module i.amber{background:var(--amber)}main{padding:20px;display:flex;flex-direction:column;min-height:0;min-width:0;gap:12px}.mainhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.mainhead p{font-size:12px}.tag{border:1px solid #536b78;color:var(--amber);padding:7px 9px;font-size:10px;white-space:nowrap;border-radius:4px}nav{display:flex;border-bottom:1px solid var(--line);gap:4px}nav button{background:transparent;border:0;border-radius:0;color:var(--muted);padding:10px 13px}nav button.active{border-bottom:2px solid var(--teal);color:var(--teal)}.pane{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);background:#15212c;border-radius:6px;overflow:hidden}.viewbar,.viewfoot{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:#20303d;color:var(--muted);font-size:11px;gap:8px}.viewbar b{font-weight:400;margin-left:8px}.viewbar button{padding:4px 9px;margin:0 3px}.viewfoot{border-top:1px solid var(--line);line-height:1.4}.viewport{flex:1;min-height:0;overflow:auto;background-color:#111b24;background-image:radial-gradient(#344553 1px,transparent 1px);background-size:20px 20px;position:relative;padding:16px}.viewport #empty{height:100%;min-height:230px;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:10px}.emptyicon{font-size:48px;color:var(--teal)}#imagewrap{position:relative;margin:auto;line-height:0;box-shadow:0 7px 25px #0007}#source{width:100%;height:100%;display:block}#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.metrics{display:grid;grid-template-columns:1fr 1fr 1fr 1.4fr;gap:8px}.metrics div{border:1px solid var(--line);background:var(--panel);padding:12px;border-radius:5px}.metrics small{display:block;color:var(--muted);font-size:9px;letter-spacing:1px;margin-bottom:6px}.metrics strong{font-size:22px;font-weight:600;color:var(--teal)}#status{font-size:14px}label{display:block;color:var(--muted);font-size:12px;margin:10px 0}input,textarea,select{display:block;width:100%;background:#101b25;border:1px solid #3b5060;color:var(--text);padding:9px;border-radius:4px;margin-top:5px;min-width:0}select{width:auto;max-width:55%;margin:0}textarea{resize:vertical}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:8px}form button{width:100%;margin-top:4px}hr{border:0;border-top:1px solid var(--line);margin:22px 0}.trace{font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}.trace strong{color:var(--teal);display:block;font-size:21px}.trace code{display:block;margin:9px 0;padding:8px;background:#101923;color:var(--text);white-space:pre-wrap}.log{font-size:11px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}.log div{margin:5px 0}.tablewrap{flex:1;overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:9px;border-bottom:1px solid #2b3b49}th{position:sticky;top:0;background:#263947;color:#bcd0db}tbody tr:hover{background:#243d49}td button{padding:3px 6px;color:var(--teal);font-size:12px}td:last-child{min-width:150px}.placeholder{padding:24px}.plot{flex:1;min-height:0;width:100%}footer{display:flex;justify-content:space-between;padding:9px 20px;background:#13202b;border-top:1px solid var(--line);font-size:10px;color:var(--muted);gap:10px}[hidden]{display:none!important}@media(max-width:1150px){.layout{grid-template-columns:190px minmax(0,1fr) 230px}main{padding:14px}aside{padding:15px 10px}.topright .muted{display:none}}
+
+/* ========================================
+   ROSATOM BRAND IDENTITY
+   ======================================== */
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.brand-logo {
+    display: block;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    object-fit: contain;
+    padding: 4px;
+    background: #f4f7fa;
+    border-radius: 9px;
+}
+
+.brand-text {
+    line-height: 1.2;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.brand-text small {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    margin-top: 5px;
+    color: var(--muted);
+}

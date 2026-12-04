@@ -1,0 +1,13 @@
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# IDE
+.idea/
+.vscode/
