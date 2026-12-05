@@ -1,16 +1,14 @@
 import os
+
 os.environ["OPENCV_LOG_LEVEL"] = "ERROR"
 
 from pathlib import Path
 import cv2
 import numpy as np
 
-
-# Параметры рассчитаны на чертежи с тонкими вертикальными/слегка наклонными
-# скважинами. Все геометрические параметры масштабируются относительно H.
 MIN_SHAFT_FRAC = 0.18
-MAX_TILT = 0.12                 # |dx/dy|, примерно 6.8 градуса
-MERGE_X = 10                    # объединение кандидатов одной скважины
+MAX_TILT = 0.12
+MERGE_X = 10
 MIN_LINE_SUPPORT = 0.16
 DARK_THR = 145
 MAX_SAT = 115
@@ -23,7 +21,6 @@ def _gray(image):
 
 
 def _dark_mask(image, thr=DARK_THR):
-    """Маска тёмных малонасыщенных линий; цветные геологические кривые подавляются."""
     gray = _gray(image)
     if image.ndim == 3:
         sat = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[:, :, 1]
@@ -34,7 +31,6 @@ def _dark_mask(image, thr=DARK_THR):
 
 
 def _adaptive_masks(image):
-    """Несколько локальных порогов: устойчивее к фону и неодинаковой толщине линий."""
     g = _gray(image)
     masks = []
     for block, c in ((31, 7), (51, 9), (71, 11)):
@@ -44,7 +40,6 @@ def _adaptive_masks(image):
             g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
             cv2.THRESH_BINARY_INV, block, c
         )
-        # Цветные элементы не должны становиться кандидатами на ствол.
         if image.ndim == 3:
             sat = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[:, :, 1]
             m[sat > 145] = 0
@@ -53,29 +48,18 @@ def _adaptive_masks(image):
 
 
 def _line_candidates(image, scale=1.0):
-    """
-    Поиск скважин по вертикальному black-hat отклику.
-
-    В отличие от HoughLinesP, который принимал отдельные геологические
-    штрихи за стволы, здесь сначала ищется устойчивый вертикальный тёмный
-    след, затем проверяется его непрерывность и положение относительно
-    верхней части разреза. Один пик столбцового профиля = один кандидат.
-    """
     h, w = image.shape[:2]
     gray = _gray(image)
 
-    # Black-hat выделяет тёмные узкие линии на более светлом фоне.
     kh = max(31, int(round(h * 0.18)))
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, kh))
     blackhat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, kernel)
 
-    # Небольшое усреднение подавляет одиночные штрихи/текст.
     profile = blackhat.astype(np.float32).mean(axis=0)
     profile = cv2.GaussianBlur(profile.reshape(1, -1), (1, 9), 0).ravel()
 
-    # Локальные максимумы. Расстояние между настоящими скважинами на этих
-    # разрезах значительно больше 30 px; близкие пики объединяются ниже.
-    peak_thr = max(22.0, float(np.percentile(profile, 97)) * 0.48)
+    # ИСПРАВЛЕНИЕ 1: понижаем порог для поиска пиков — ловим скважины с weaker signal
+    peak_thr = max(18.0, float(np.percentile(profile, 95)) * 0.42)
     radius = max(3, int(round(5 * scale)))
     peaks = []
     for x in range(2, w - 2):
@@ -90,12 +74,10 @@ def _line_candidates(image, scale=1.0):
 
     candidates = []
     min_len = max(35, int(round(h * MIN_SHAFT_FRAC)))
-    top_limit = int(round(h * 0.25))
+    # ИСПРАВЛЕНИЕ 2: увеличиваем top_limit до 0.40 — ловим скважины, начинающиеся ниже
+    top_limit = int(round(h * 0.40))
 
     for xp in peaks:
-        # Для каждой строки берём максимальный black-hat отклик в узкой
-        # окрестности предполагаемой оси.
-        yvals = np.arange(h)
         response = np.zeros(h, dtype=np.float32)
         x_at_y = np.full(h, float(xp), dtype=np.float32)
         for y in range(h):
@@ -106,12 +88,9 @@ def _line_candidates(image, scale=1.0):
                 response[y] = float(row[j])
                 x_at_y[y] = float(x0 + j)
 
-        # Порог по отклику: достаточно мягкий для тонких скважин,
-        # но отсекает большую часть точечной геологической штриховки.
         row_thr = max(9.0, float(np.percentile(response, 90)) * 0.22)
         active = response >= row_thr
 
-        # Заполняем только короткие пропуски (до 7 px).
         active_u8 = active.astype(np.uint8).reshape(-1, 1)
         close_k = cv2.getStructuringElement(
             cv2.MORPH_RECT, (1, max(3, int(round(7 * scale)) | 1))
@@ -131,8 +110,6 @@ def _line_candidates(image, scale=1.0):
             prev = yy
         groups.append((s, prev))
 
-        # Сначала выбираем самый длинный вертикальный след, а не объединяем
-        # отдельные горизонтальные геологические штрихи в одну "скважину".
         groups = [g for g in groups if g[1] - g[0] + 1 >= min_len]
         if not groups:
             continue
@@ -140,7 +117,6 @@ def _line_candidates(image, scale=1.0):
         if y0 > top_limit:
             continue
 
-        # Уточняем ось по максимумам black-hat на выбранном интервале.
         ys = np.arange(y0, y1 + 1)
         xs = x_at_y[ys]
         weights = np.maximum(response[ys], 1).astype(np.float64)
@@ -154,13 +130,10 @@ def _line_candidates(image, scale=1.0):
         candidates.append({
             "a": float(a), "b": float(b),
             "y0": int(y0), "y1": int(y1),
-            "score": float(response[y0:y1+1].mean() * (y1-y0+1)),
+            "score": float(response[y0:y1 + 1].mean() * (y1 - y0 + 1)),
             "source": "blackhat"
         })
 
-    # Дедупликация по положению оси на верхнем уровне разреза.
-    # Интервалы могут частично не пересекаться из-за разрывов, поэтому
-    # сравниваем прямые в одной общей точке, а не только их y-интервалы.
     candidates.sort(key=lambda c: c["score"], reverse=True)
     merged = []
     y_ref = int(h * 0.20)
@@ -183,7 +156,6 @@ def _line_candidates(image, scale=1.0):
 
 
 def _refine_axis(image, candidate, scale=1.0):
-    """Уточняет ось по тёмным пикселям в полосе вокруг предварительной прямой."""
     h, w = image.shape[:2]
     dark = _dark_mask(image, 180) > 0
     a, b = candidate["a"], candidate["b"]
@@ -195,7 +167,6 @@ def _refine_axis(image, candidate, scale=1.0):
         x0, x1 = max(0, xc - band), min(w, xc + band + 1)
         xx = np.flatnonzero(dark[y, x0:x1]) + x0
         if len(xx):
-            # Среднее центральной группы, а не всех пикселей строки.
             d = np.abs(xx - xc)
             keep = d <= max(2, band // 2)
             if keep.any():
@@ -210,7 +181,6 @@ def _refine_axis(image, candidate, scale=1.0):
             aa, bb = np.polyfit(py[keep], px[keep], 1)
             a, b = float(aa), float(bb)
 
-    # Находим фактический диапазон поддержки вдоль оси.
     ys = np.arange(h)
     xs = np.rint(a * ys + b).astype(int)
     valid = (xs >= 0) & (xs < w)
@@ -220,14 +190,6 @@ def _refine_axis(image, candidate, scale=1.0):
         ok = valid & (xx >= 0) & (xx < w)
         hit[ok] |= dark[ys[ok], xx[ok]]
 
-    # Закрываем короткие пробелы, но не соединяем далёкие объекты.
-    v = hit.astype(np.uint8)[None, :]
-    v = cv2.morphologyEx(
-        v, cv2.MORPH_CLOSE,
-        cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, int(5*scale)), 1))
-    )[0] if False else hit  # вертикальное закрытие ниже, без транспонирования
-
-    # Интервалы активных строк с допустимыми пропусками.
     idx = np.flatnonzero(hit)
     if len(idx) == 0:
         return a, b, candidate["y0"], candidate["y1"]
@@ -241,9 +203,8 @@ def _refine_axis(image, candidate, scale=1.0):
             start = yy
         prev = yy
     groups.append((start, prev))
-    # Оставляем компоненты, пересекающие исходный диапазон кандидата.
-    relevant = [g for g in groups if g[1] >= candidate["y0"]-10 and
-                g[0] <= candidate["y1"]+10 and g[1]-g[0] >= 8]
+    relevant = [g for g in groups if g[1] >= candidate["y0"] - 10 and
+                g[0] <= candidate["y1"] + 10 and g[1] - g[0] >= 8]
     if relevant:
         top, bottom = relevant[0][0], relevant[-1][1]
     else:
@@ -251,124 +212,205 @@ def _refine_axis(image, candidate, scale=1.0):
     return a, b, int(top), int(bottom)
 
 
-def _find_arrow(gray, a, b, top, scale=1.0):
-    """Ищет вершину устьевого треугольника по расширению его контура.
+def _dark_low_sat(image, thr):
+    gray = _gray(image)
+    if image.ndim == 3:
+        sat = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[:, :, 1]
+        return (gray < thr) & (sat < 110)
+    return gray < thr
 
-    Идём от подтверждённого верха ствола вверх, а затем проверяем профиль
-    ширины: узкая вершина -> расширяющиеся стороны -> основание. Это менее
-    чувствительно к конкретному размеру пиксельного шаблона.
+
+def _contour_segment(dark, y, xc, half):
+    h, w = dark.shape
+    if y < 0 or y >= h:
+        return None
+    x0 = max(0, xc - half)
+    x1 = min(w, xc + half + 1)
+    cols = np.flatnonzero(dark[y, x0:x1])
+    if cols.size == 0:
+        return None
+    segs = []
+    s = p = int(cols[0])
+    for c in cols[1:]:
+        c = int(c)
+        if c - p > 2:
+            segs.append((s, p))
+            s = c
+        p = c
+    segs.append((s, p))
+    lx = xc - x0
+    for (a_, b_) in segs:
+        if a_ <= lx <= b_:
+            return (x0 + a_, x0 + b_)
+    return None
+
+
+def _contour_width_at(dark, y, xc, half):
+    seg = _contour_segment(dark, y, xc, half)
+    return 0 if seg is None else (seg[1] - seg[0] + 1)
+
+
+def _shaft_present(dark, a, b, y, half, min_w=1):
+    if y < 0 or y >= dark.shape[0]:
+        return False
+    xc = int(round(a * y + b))
+    return _contour_width_at(dark, y, xc, half) >= min_w
+
+
+def _find_arrow(image, a, b, shaft_top, scale=1.0):
     """
-    h, w = gray.shape
-    # Чёрно-серая малонасыщенная маска передаётся через gray; здесь берём
-    # достаточно тёмный порог, чтобы не захватывать фоновые геологические линии.
-    dark = gray < 125
-    half = max(5, int(round(10 * scale)))
-    rise = max(20, int(round(42 * scale)))
-    gap = max(2, int(round(4 * scale)))
+    ИСПРАВЛЕНИЕ 3: ищем треугольники ОСТРИЁМ ВВЕРХ (▲) и ВНИЗ (▼).
+    На фото 3-4 треугольники направлены вниз.
+    """
+    h, w = image.shape[:2]
+    dark = _dark_low_sat(image, 130)
 
-    # Верхняя точка треугольника ищется выше начала ствола.
-    apex = None
-    empty = 0
-    for y in range(min(h - 1, top + int(2 * scale)), max(-1, top - rise - 1), -1):
-        xc = int(round(a * y + b))
-        x0, x1 = max(0, xc - half), min(w, xc + half + 1)
-        if dark[y, x0:x1].any():
-            apex = y
-            empty = 0
-        else:
-            empty += 1
-            if empty > gap:
-                break
-    if apex is None:
+    win_up = max(28, int(round(40 * scale)))
+    win_down = max(4, int(round(8 * scale)))
+    y0 = max(0, shaft_top - win_up)
+    y1 = min(h - 1, shaft_top + win_down)
+    if y1 - y0 < 8:
         return None
 
-    # Измеряем ширину тёмного контура в каждом ряду ниже вершины.
-    n_rows = max(12, int(round(34 * scale)))
-    widths = []
-    for y in range(apex, min(h, apex + n_rows)):
-        xc = int(round(a * y + b))
-        x0, x1 = max(0, xc - int(16 * scale)), min(w, xc + int(16 * scale) + 1)
-        cols = np.flatnonzero(dark[y, x0:x1])
-        widths.append(0 if len(cols) == 0 else int(cols.max() - cols.min() + 1))
-    if len(widths) < 8:
+    half = max(10, int(round(16 * scale)))
+    ys = list(range(y0, y1 + 1))
+    widths = np.array(
+        [_contour_width_at(dark, y, int(round(a * y + b)), half) for y in ys],
+        dtype=int,
+    )
+    n = len(widths)
+    if n < 10:
         return None
 
-    # Вершина должна быть узкой, основание шире, а ширина должна
-    # увеличиваться к низу. Пропуски в контуре допускаются.
-    tip_w = max(widths[:3])
-    base_k = int(np.argmax(widths))
-    base_w = widths[base_k]
-    h_tri = base_k
-    mid_w = widths[max(1, base_k // 2)] if base_k else 0
-    if not (
-        tip_w <= max(5, int(round(7 * scale)))
-        and max(8, int(round(8 * scale))) <= base_w <= max(24, int(round(25 * scale)))
-        and max(6, int(round(7 * scale))) <= h_tri <= max(30, int(round(30 * scale)))
-        and mid_w >= tip_w
-        and mid_w <= base_w + 2
-        and abs((apex + base_k) - top) <= max(28, int(round(30 * scale)))
-    ):
-        return None
+    tip_max = max(3, int(round(4 * scale)))
+    min_base = max(7, int(round(8 * scale)))
+    max_base = max(20, int(round(26 * scale)))
+    min_h = max(4, int(round(5 * scale)))
+    max_h = max(22, int(round(26 * scale)))
+    shaft_half = max(3, int(round(4 * scale)))
 
-    return int(apex), int(round(a * apex + b))
+    found = []
 
-
-def _find_tick(gray, a, b, bottom, scale=1.0):
-    """Ищет короткую горизонтальную черту, пересекающую конец ствола."""
-    h, w = gray.shape
-    dark = gray < 150
-    min_len = max(6, int(round(7 * scale)))
-    max_len = max(min_len + 2, int(round(28 * scale)))
-    radius = max(8, int(round(20 * scale)))
-    candidates = []
-
-    for y in range(max(0, bottom - radius), min(h, bottom + radius + 1)):
-        xc = float(a * y + b)
-        xi = int(round(xc))
-        x0 = max(0, xi - max_len)
-        x1 = min(w, xi + max_len + 1)
-        row = dark[y, x0:x1]
-        local = xi - x0
-        seeds = [q for q in (local - 1, local, local + 1)
-                 if 0 <= q < len(row) and row[q]]
-        if not seeds:
+    # Поиск треугольника остриём ВВЕРХ (▲): узкая вершина -> расширение -> основание
+    for i in range(n):
+        if not (1 <= widths[i] <= tip_max):
             continue
-        seed = min(seeds, key=lambda q: abs((x0 + q) - xc))
-        left = right = seed
-        while left > 0 and row[left - 1]:
-            left -= 1
-        while right + 1 < len(row) and row[right + 1]:
-            right += 1
+        j = i
+        run_max = widths[i]
+        peak_idx = i
+        while j + 1 < n:
+            j += 1
+            if widths[j] < run_max - 1:
+                break
+            if widths[j] > run_max:
+                run_max = widths[j]
+                peak_idx = j
+        h_tri = peak_idx - i
+        if not (min_h <= h_tri <= max_h):
+            continue
+        if not (min_base <= run_max <= max_base):
+            continue
+        base_y = ys[peak_idx]
+        check_y = min(h - 1, base_y + 3)
+        if not _shaft_present(dark, a, b, check_y, shaft_half):
+            continue
+        dist_to_top = abs(base_y - shaft_top)
+        if dist_to_top > max(20, int(round(24 * scale))):
+            continue
+        apex_y = ys[i]
+        apex_x = int(round(a * apex_y + b))
+        found.append((dist_to_top, apex_y, apex_x, 'up'))
+
+    # Поиск треугольника остриём ВНИЗ (▼): основание -> сужение -> узкая вершина
+    # Ищем паттерн: широкая база -> монотонное сужение -> узкий кончик
+    for i in range(n - min_h):
+        # Начинаем с широкой строки (основание)
+        if not (min_base <= widths[i] <= max_base):
+            continue
+        # Идём вниз, ищем сужение
+        j = i
+        run_min = widths[i]
+        tip_idx = i
+        while j + 1 < n:
+            j += 1
+            if widths[j] > run_min + 1:
+                break  # начало расширения
+            if widths[j] < run_min:
+                run_min = widths[j]
+                tip_idx = j
+        h_tri = tip_idx - i
+        if not (min_h <= h_tri <= max_h):
+            continue
+        if not (1 <= run_min <= tip_max):
+            continue
+        # Над основанием должен быть ствол (или начало ствола)
+        check_y = max(0, i - 3)
+        if not _shaft_present(dark, a, b, check_y, shaft_half):
+            continue
+        dist_to_top = abs(i - shaft_top)
+        if dist_to_top > max(20, int(round(24 * scale))):
+            continue
+        apex_y = ys[tip_idx]
+        apex_x = int(round(a * apex_y + b))
+        found.append((dist_to_top, apex_y, apex_x, 'down'))
+
+    if not found:
+        return None
+    found.sort(key=lambda q: q[0])
+    return found[0][1], found[0][2]
+
+
+def _find_tick(image, a, b, shaft_bottom, scale=1.0):
+    """
+    ИСПРАВЛЕНИЕ 4: ослабляем проверку below_clear — на фото 1 у правой скважины
+    забой находится в области с плюсами, которые мешают проверке.
+    """
+    h, w = image.shape[:2]
+    dark = _dark_low_sat(image, 150)
+
+    y_start = max(0, shaft_bottom - int(round(3 * scale)))
+    y_end = min(h - 1, shaft_bottom + int(round(18 * scale)))
+
+    min_len = max(6, int(round(8 * scale)))
+    max_len = max(min_len + 2, int(round(30 * scale)))
+    shaft_half = max(3, int(round(4 * scale)))
+
+    best = None
+    for y in range(y_start, y_end + 1):
+        xc = int(round(a * y + b))
+        seg = _contour_segment(dark, y, xc, max_len + 4)
+        if seg is None:
+            continue
+        left, right = seg
         length = right - left + 1
-        line_left, line_right = x0 + left, x0 + right
-        center = (line_left + line_right) / 2.0
-        center_error = abs(center - xc)
         if not (min_len <= length <= max_len):
             continue
-        if center_error > max(2.5, 2.5 * scale):
+        center = (left + right) / 2.0
+        if abs(center - xc) > max(3.0, 3.0 * scale):
             continue
-        if (xi - line_left) < 2 * scale or (line_right - xi) < 2 * scale:
+        if not (left <= xc <= right):
             continue
-        score = abs(y - bottom) + 0.35 * center_error - 0.03 * length
-        candidates.append((score, y, center))
+        # Над чертой ствол есть
+        if not _shaft_present(dark, a, b, max(0, y - 3), shaft_half):
+            continue
+        # ИСПРАВЛЕНИЕ: ослабляем проверку below_clear — допускаем шум ниже
+        # Проверяем только ближайшую строку (dy=4), а не несколько
+        below_clear = True
+        by = min(h - 1, y + 4)
+        if _contour_width_at(dark, by, int(round(a * by + b)), shaft_half) > 3:
+            below_clear = False
+        if not below_clear:
+            continue
+        score = abs(y - shaft_bottom)
+        if best is None or score < best[0]:
+            best = (score, y, int(round(center)))
 
-    if not candidates:
+    if best is None:
         return None
-    _, y, x = min(candidates, key=lambda q: q[0])
-    return int(y), int(round(x))
+    return best[1], best[2]
 
 
 def detect_wells(image, debug=False, scale=1.0, image_name=''):
-    """
-    Распознаёт скважины на геологическом разрезе.
-
-    Возвращаемый формат сохранён:
-      x, top_x, bottom_x, top_y, bottom_y, length_px, angle,
-      has_arrow, has_bottom_mark.
-
-    При debug=True возвращает (wells, debug_img) и сохраняет:
-      <project_root>/debug_data/<image_name>debug_wells_result.png
-    """
     if image is None:
         raise ValueError("image is None")
     if image.ndim == 2:
@@ -388,25 +430,18 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
     candidates = _line_candidates(image, scale)
     print(f"Кандидатов стволов: {len(candidates)}")
 
-    # Отступ от границ листа: реальные скважины не стоят вплотную к рамке,
-    # ложные срабатывания на границе дают x в пределах нескольких десятков px.
     border = max(25, int(round(0.018 * w)))
 
     wells = []
+    diag = []
     for c in candidates:
         a, b, shaft_top, shaft_bottom = _refine_axis(image, c, scale)
-        if shaft_bottom - shaft_top < max(30, int(h*MIN_SHAFT_FRAC)):
+        if shaft_bottom - shaft_top < max(30, int(h * MIN_SHAFT_FRAC)):
             continue
 
         arrow = _find_arrow(gray, a, b, shaft_top, scale)
         tick = _find_tick(gray, a, b, shaft_bottom, scale)
 
-        # Не отбрасываем подтверждённый ствол, если маркеры не удалось
-        # выделить из-за качества скана, пересечения с разрезом или толщины линии.
-        # Концы в таком случае задаются границами устойчивого вертикального следа.
-
-        # Устье берём только при достаточном совпадении с геометрией
-        # треугольника. Иначе оставляем начало подтверждённого ствола.
         if arrow is not None:
             top_y, top_x = arrow
         else:
@@ -417,59 +452,69 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
             bottom_y, bottom_x = tick
         else:
             bottom_y = shaft_bottom
-            bottom_x = int(round(a*bottom_y+b))
+            bottom_x = int(round(a * bottom_y + b))
 
         if bottom_y <= top_y:
             continue
 
-        x_center = int(round((top_x+bottom_x)/2))
+        x_center = int(round((top_x + bottom_x) / 2))
 
-        # Скважина у края листа — ложное срабатывание на рамке.
         if x_center < border or x_center > w - border:
             continue
 
-        # Финальная защита от повторного добавления почти совпадающей скважины.
-        duplicate = False
-        for old in wells:
-            ym = (top_y + bottom_y + old["top_y"] + old["bottom_y"]) / 4
-            x1 = a*ym+b
-            old_a = np.tan(np.radians(old["angle"]))
-            old_b = old["top_x"] - old_a*old["top_y"]
-            if abs(x1-(old_a*ym+old_b)) < MERGE_X*scale:
-                duplicate = True
-                break
-        if duplicate:
-            continue
-
+        # Убираем дедупликацию — скважины могут быть вплотную
         wells.append({
             "x": x_center,
             "top_x": int(top_x),
             "bottom_x": int(bottom_x),
             "top_y": int(top_y),
             "bottom_y": int(bottom_y),
-            "length_px": int(bottom_y-top_y),
+            "length_px": int(bottom_y - top_y),
             "angle": float(np.degrees(np.arctan(a))),
             "has_arrow": arrow is not None,
             "has_bottom_mark": tick is not None,
+            "_shaft_top": shaft_top,
+            "_shaft_bottom": shaft_bottom,
         })
+        diag.append((arrow is not None, tick is not None))
 
     wells.sort(key=lambda q: q["x"])
     print(f"Итого найдено скважин: {len(wells)}")
 
+    n_arrow = sum(1 for a_, t_ in diag if a_)
+    n_tick = sum(1 for a_, t_ in diag if t_)
+    print(f"[DIAG] arrow found: {n_arrow}/{len(diag)}, tick found: {n_tick}/{len(diag)}")
+
     if debug:
         for i, well in enumerate(wells):
+            a = np.tan(np.radians(well["angle"]))
+            b = well["top_x"] - a * well["top_y"]
+
+            win_up = max(28, int(round(40 * scale)))
+            win_down = max(4, int(round(8 * scale)))
+            y0 = max(0, well["_shaft_top"] - win_up)
+            y1 = min(h - 1, well["_shaft_top"] + win_down)
+            xc = int(round(a * ((y0 + y1) / 2) + b))
+            half = max(10, int(round(16 * scale)))
+            cv2.rectangle(debug_img, (xc - half, y0), (xc + half, y1), (0, 200, 0), 1)
+
+            y2 = max(0, well["_shaft_bottom"] - int(round(3 * scale)))
+            y3 = min(h - 1, well["_shaft_bottom"] + int(round(18 * scale)))
+            xc2 = int(round(a * ((y2 + y3) / 2) + b))
+            cv2.rectangle(debug_img, (xc2 - 30, y2), (xc2 + 30, y3), (0, 0, 200), 1)
+
             col_top = (0, 255, 0) if well["has_arrow"] else (0, 165, 255)
             col_bot = (0, 0, 255) if well["has_bottom_mark"] else (0, 165, 255)
             cv2.line(debug_img, (well["top_x"], well["top_y"]),
                      (well["bottom_x"], well["bottom_y"]), (0, 255, 255), 1)
             cv2.circle(debug_img, (well["top_x"], well["top_y"]), 6, col_top, 2)
-            cv2.line(debug_img, (well["top_x"]-15, well["top_y"]),
-                     (well["top_x"]+15, well["top_y"]), col_top, 1)
             cv2.circle(debug_img, (well["bottom_x"], well["bottom_y"]), 6, col_bot, 2)
-            cv2.line(debug_img, (well["bottom_x"]-15, well["bottom_y"]),
-                     (well["bottom_x"]+15, well["bottom_y"]), col_bot, 1)
-            cv2.putText(debug_img, f"#{i+1}",
-                        (well["x"]+20, (well["top_y"]+well["bottom_y"])//2),
+            cv2.drawMarker(debug_img, (int(round(a * well["_shaft_top"] + b)), well["_shaft_top"]),
+                           (255, 255, 255), cv2.MARKER_TILTED_CROSS, 8, 1)
+            cv2.drawMarker(debug_img, (int(round(a * well["_shaft_bottom"] + b)), well["_shaft_bottom"]),
+                           (255, 255, 255), cv2.MARKER_TILTED_CROSS, 8, 1)
+            cv2.putText(debug_img, f"#{i + 1}",
+                        (well["x"] + 20, (well["top_y"] + well["bottom_y"]) // 2),
                         cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 0, 0), 2)
 
         cv2.imwrite(str(debug_dir / f"{image_name}debug_wells_result.png"), debug_img)
