@@ -12,8 +12,8 @@ if __name__ == "__main__":
         image_path = os.path.join(project_root, f"data/profile_{i}.png")
 
         img = cv2.imread(image_path)
-        wells, debug = detect_wells(img, debug=True, image_name=f"profile_{i}")
-        res = detect_layers_borders(img, wells, debug=True, image_name="profile")
+        wells = detect_wells(img, debug=False, image_name=f"profile_{i}")
+        res = detect_layers_borders(img, wells, debug=True, image_name=f"profile_{i}")
 
         print(f"Найдено скважин: {len(wells)}")
         for i, w in enumerate(wells):

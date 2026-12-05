@@ -9,17 +9,28 @@ import numpy as np
 # ============================================================
 #  ПАРАМЕТРЫ
 # ============================================================
-BAND = 3          # полуширина полосы вдоль оси скважины, px
-LINE_LEN = 25     # длина линейного ядра: длиннее любого символа штриховки,
-                  #   но короче реальной границы. Главный параметр.
-ANGLES = (-35, -28, -21, -14, -7, 0, 7, 14, 21, 28, 35)  # наклоны границ, град.
-MIN_SPAN = 70     # минимальный горизонтальный размах линии вокруг оси, px
-RED_LEN = 18      # ядро для красных контуров линз (они могут быть короче)
+BAND = 3
+LINE_LEN = 25
+ANGLES = (-35, -28, -21, -14, -7, 0, 7, 14, 21, 28, 35)
+MIN_SPAN = 70
+
+# --- линзы ---
+LENS_BAND = 8
+LENS_GAP = 1
+LENS_TOL = 1
+LENS_MIN_WIDE = 24   # красная область должна быть широкой (линза-линия)...
+LENS_MIN_TALL = 10   # ...или высокой (вертикальный бар); точка не проходит
+
+# --- ТОЧНЫЙ красный (против оранжевых точек) ---
+RED_HUE_MAX = 10     # OpenCV hue: красный = 0..10 и 170..179 (оранжевый 14-25 отсекается)
+RED_HUE_MIN = 170
+RED_SAT = 120
+RED_VAL = 60
+RED_G_RATIO = 0.45   # G < 0.45*R  (у оранжевого G/R ~0.55-0.6 -> не проходит)
+RED_B_RATIO = 0.60   # B < 0.60*R
 
 DARK_VAL = 160
 DARK_SAT = 110
-RED_SAT = 90
-RED_VAL = 70
 
 
 def _gray(image):
@@ -32,7 +43,6 @@ def _hsv(image):
 
 
 def _line_kernel(length, angle_deg):
-    """Линейное ядро заданной длины под углом к горизонтали."""
     rad = np.deg2rad(angle_deg)
     dx = int(round(np.cos(rad) * (length - 1) / 2))
     dy = int(round(np.sin(rad) * (length - 1) / 2))
@@ -44,11 +54,6 @@ def _line_kernel(length, angle_deg):
 
 
 def _long_lines(mask, length, angles=ANGLES):
-    """
-    Открытие длинными линейными ядрами под набором углов.
-    Оставляет только протяжённые линии (границы), стирая штриховку,
-    символы, текст и вертикальную ось скважины.
-    """
     out = np.zeros_like(mask)
     for ang in angles:
         k = _line_kernel(length, ang)
@@ -56,16 +61,27 @@ def _long_lines(mask, length, angles=ANGLES):
     return out
 
 
-def _masks(image):
-    gray = _gray(image)
-    hsv = _hsv(image)
+def _red_mask(image):
+    """
+    Строго красный: узкий hue + низкие G/B относительно R.
+    Оранжевые точки (hue 14-25, G/R ~0.55) и лососевая заливка не проходят.
+    """
+    bgr = image if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
     h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    B, G, R = (bgr[:, :, i].astype(np.int32) for i in range(3))
 
+    hue_ok = (h <= RED_HUE_MAX) | (h >= RED_HUE_MIN)
+    rgb_ok = (R > RED_VAL) & (G < RED_G_RATIO * R) & (B < RED_B_RATIO * R)
+    red = hue_ok & (s > RED_SAT) & rgb_ok
+    return (red.astype(np.uint8)) * 255
+
+
+def _masks(image):
+    hsv = _hsv(image)
+    s, v = hsv[:, :, 1], hsv[:, :, 2]
     dark = ((v < DARK_VAL) & (s < DARK_SAT)).astype(np.uint8) * 255
-
-    red_hue = ((h <= 16) | (h >= 160))
-    red = (red_hue & (s > RED_SAT) & (v > RED_VAL)).astype(np.uint8) * 255
-    return dark, red
+    return dark, _red_mask(image)
 
 
 def _axis_x(well, y):
@@ -77,7 +93,6 @@ def _axis_x(well, y):
 
 
 def _runs(active, y_lo, y_hi, gap=2):
-    """Группирует активные строки в сегменты с допуском коротких пропусков."""
     runs = []
     y = y_lo
     while y <= y_hi:
@@ -101,7 +116,6 @@ def _runs(active, y_lo, y_hi, gap=2):
 
 
 def _span_ok(boundary, y, xc, w):
-    """Линия должна простираться далеко влево и вправо от оси (не локальный шум)."""
     win = boundary[max(0, y - 2):y + 3, :] > 0
     cols = np.flatnonzero(win.any(axis=0))
     if len(cols) == 0:
@@ -122,61 +136,75 @@ def _dedup_sorted(vals, tol=3):
     return out
 
 
-def detect_layers_borders(image, wells, debug=False, scale=1.0, image_name=''):
+def _detect_lens_intervals(red, well, h, w, scale=1.0):
     """
-    Для каждой скважины находит пересечения границ слоёв (чёрно-серые) и
-    границ урановых линз (красные) вдоль ствола.
+    Красные области вдоль ствола -> верхняя и нижняя точки каждой.
+    Дополнительно отбрасывает мелкие точки (не широкие и не высокие).
+    """
+    ty, by = well["top_y"], well["bottom_y"]
+    band = max(3, int(round(LENS_BAND * scale)))
+    gap = max(0, int(round(LENS_GAP * scale)))
 
-    Returns: list[dict] с полями
-        well_index, all_borders, lens_borders, all_y, lens_y
-    (расстояния в px от устья, по возрастанию).
-    """
+    active = np.zeros(h, dtype=bool)
+    for y in range(ty, by + 1):
+        xc = int(round(_axis_x(well, y)))
+        x0, x1 = max(0, xc - band), min(w, xc + band + 1)
+        if red[y, x0:x1].any():
+            active[y] = True
+
+    lens_y = []
+    for (r0, r1) in _runs(active, ty, by, gap=gap):
+        thick = r1 - r0 + 1
+        xc = int(round(_axis_x(well, (r0 + r1) // 2)))
+        wx0, wx1 = max(0, xc - 60), min(w, xc + 61)
+        cols = np.flatnonzero(red[r0:r1 + 1, wx0:wx1].any(axis=0))
+        wide = (int(cols.max()) - int(cols.min())) if len(cols) else 0
+        # линза-линия широкая, вертикальный бар высокий; точка — ни то ни другое
+        if wide < LENS_MIN_WIDE and thick < LENS_MIN_TALL:
+            continue
+        lens_y.append(r0)
+        lens_y.append(r1)
+    return _dedup_sorted(lens_y, tol=LENS_TOL)
+
+
+def detect_layers_borders(image, wells, debug=False, scale=1.0, image_name=''):
     if image is None:
         raise ValueError("image is None")
     h, w = image.shape[:2]
 
     dark, red = _masks(image)
-
-    # Границы слоёв = длинные тёмные линии
     layer_lines = _long_lines(dark, max(15, int(round(LINE_LEN * scale))))
-
-    # Границы линз = контур красной области (включая заливку), затем длинные линии
-    red_outline = cv2.morphologyEx(
-        red, cv2.MORPH_GRADIENT,
-        cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    )
-    lens_lines = _long_lines(red_outline, max(12, int(round(RED_LEN * scale))))
 
     project_root = Path(__file__).resolve().parent.parent.parent
     debug_dir = project_root / "debug_data"
-    if debug:
-        debug_dir.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(str(debug_dir / f"{image_name}debug_layerlines.png"), layer_lines)
-        cv2.imwrite(str(debug_dir / f"{image_name}debug_lenslines.png"), lens_lines)
+    # if debug:
+    #     debug_dir.mkdir(parents=True, exist_ok=True)
+    #     cv2.imwrite(str(debug_dir / f"{image_name}debug_layerlines.png"), layer_lines)
+    #     cv2.imwrite(str(debug_dir / f"{image_name}debug_red.png"), red)
 
     results = []
     dbg = image.copy() if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
 
     for wi, well in enumerate(wells):
         ty, by = well["top_y"], well["bottom_y"]
-        layer_y, lens_y = [], []
 
-        for boundary, is_lens in ((layer_lines, False), (lens_lines, True)):
-            active = np.zeros(h, dtype=bool)
-            for y in range(ty, by + 1):
-                xc = int(round(_axis_x(well, y)))
-                x0, x1 = max(0, xc - BAND), min(w, xc + BAND + 1)
-                if boundary[y, x0:x1].any():
-                    active[y] = True
-            for (r0, r1) in _runs(active, ty, by):
-                yc = (r0 + r1) // 2
-                xc = int(round(_axis_x(well, yc)))
-                if not _span_ok(boundary, yc, xc, w):
-                    continue
-                (lens_y if is_lens else layer_y).append(yc)
+        layer_y = []
+        active = np.zeros(h, dtype=bool)
+        for y in range(ty, by + 1):
+            xc = int(round(_axis_x(well, y)))
+            x0, x1 = max(0, xc - BAND), min(w, xc + BAND + 1)
+            if layer_lines[y, x0:x1].any():
+                active[y] = True
+        for (r0, r1) in _runs(active, ty, by):
+            yc = (r0 + r1) // 2
+            xc = int(round(_axis_x(well, yc)))
+            if _span_ok(layer_lines, yc, xc, w):
+                layer_y.append(yc)
+
+        lens_y = _detect_lens_intervals(red, well, h, w, scale)
 
         all_y = _dedup_sorted(layer_y + lens_y)
-        lens_only = _dedup_sorted(lens_y)
+        lens_only = _dedup_sorted(lens_y, tol=LENS_TOL)
 
         results.append({
             "well_index": wi,
@@ -218,4 +246,4 @@ def _band_debug(image, well, wi, res, debug_dir, image_name):
         cv2.line(band, (0, y - ty), (band.shape[1], y - ty), col, 1)
         cv2.putText(band, f"{y - ty}px", (4, y - ty - 2),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, col, 1)
-    cv2.imwrite(str(debug_dir / f"{image_name}debug_band_{wi}.png"), band)
+    # cv2.imwrite(str(debug_dir / f"{image_name}debug_band_{wi}.png"), band)
