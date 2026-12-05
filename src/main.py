@@ -2,6 +2,7 @@ import cv2
 from pathlib import Path
 import os
 from src.recognition.detect_wells import detect_wells
+from src.recognition.detect_layers_borders import detect_layers_borders
 
 
 if __name__ == "__main__":
@@ -12,6 +13,7 @@ if __name__ == "__main__":
 
         img = cv2.imread(image_path)
         wells, debug = detect_wells(img, debug=True, image_name=f"profile_{i}")
+        res = detect_layers_borders(img, wells, debug=True, image_name="profile")
 
         print(f"Найдено скважин: {len(wells)}")
         for i, w in enumerate(wells):
