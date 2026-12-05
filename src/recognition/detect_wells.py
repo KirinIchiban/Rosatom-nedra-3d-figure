@@ -388,6 +388,13 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
     candidates = _line_candidates(image, scale)
     print(f"Кандидатов стволов: {len(candidates)}")
 
+    # --- ФИЛЬТР 1: отступ от границ листа ---
+    # Реальные скважины никогда не стоят вплотную к рамке листа; ложные
+    # срабатывания на границе (как #1 на профиле 585) дают x в пределах
+    # нескольких десятков пикселей от края. Порог — 1.8% ширины, но не
+    # меньше 25 px, чтобы не отсечь реальные скважины на узких разрезах.
+    border = max(25, int(round(0.018 * w)))
+
     wells = []
     for c in candidates:
         a, b, shaft_top, shaft_bottom = _refine_axis(image, c, scale)
@@ -418,21 +425,14 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
         if bottom_y <= top_y:
             continue
 
-        # Финальная защита от повторного добавления почти совпадающей скважины.
-        duplicate = False
-        for old in wells:
-            ym = (top_y + bottom_y + old["top_y"] + old["bottom_y"]) / 4
-            x1 = a*ym+b
-            old_a = np.tan(np.radians(old["angle"]))
-            old_b = old["top_x"] - old_a*old["top_y"]
-            if abs(x1-(old_a*ym+old_b)) < MERGE_X*scale:
-                duplicate = True
-                break
-        if duplicate:
+        x_center = int(round((top_x+bottom_x)/2))
+
+        # --- ФИЛЬТР 1 (продолжение): скважина у края листа ---
+        if x_center < border or x_center > w - border:
             continue
 
         wells.append({
-            "x": int(round((top_x+bottom_x)/2)),
+            "x": x_center,
             "top_x": int(top_x),
             "bottom_x": int(bottom_x),
             "top_y": int(top_y),
@@ -442,6 +442,30 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
             "has_arrow": arrow is not None,
             "has_bottom_mark": tick is not None,
         })
+
+    # --- ФИЛЬТР 2: дедупликация близких скважин, оставляем более длинную ---
+    # Дубликаты (как #3 рядом с #2) возникают из-за соседних вертикальных
+    # обозначений (каротажные кривые, границы), которые стоят в 20-50 px от
+    # реального ствола. Между РЕАЛЬНЫМИ скважинами расстояние на порядок
+    # больше, поэтому окно в ~2% ширины безопасно схлопывает дубликаты,
+    # не сливая соседние скважины.
+    dedup_dist = max(30, int(round(0.02 * w)))
+    wells.sort(key=lambda q: q["x"])
+    deduped = []
+    for well in wells:
+        dup_idx = None
+        for j, kept in enumerate(deduped):
+            if abs(well["x"] - kept["x"]) < dedup_dist:
+                dup_idx = j
+                break
+        if dup_idx is None:
+            deduped.append(well)
+        else:
+            # Оставляем ту, что длиннее (реальный ствол всегда длиннее
+            # ложной соседней линии).
+            if well["length_px"] > deduped[dup_idx]["length_px"]:
+                deduped[dup_idx] = well
+    wells = deduped
 
     wells.sort(key=lambda q: q["x"])
     print(f"Итого найдено скважин: {len(wells)}")
