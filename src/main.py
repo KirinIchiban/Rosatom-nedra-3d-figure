@@ -7,7 +7,7 @@ from src.recognition.detect_wells import detect_wells
 if __name__ == "__main__":
     src_dir = Path(__file__).resolve().parent
     project_root = src_dir.parent
-    for i in range(1, 4):
+    for i in range(1, 16):
         image_path = os.path.join(project_root, f"data/profile_{i}.png")
 
         img = cv2.imread(image_path)
