@@ -549,10 +549,7 @@ def build_figure(wells, spacing=50.0, width=60.0, smooth=False,
             x=X, y=Y, z=ZZ, i=I, j=J, k=K, color=_pale(rock_color(name, color_cache)),
             opacity=1.0, flatshading=True, lighting=dict(ambient=0.85, diffuse=0.45),
             name=name, legendgroup=name, showlegend=first,
-            hovertemplate=(f"<b>{name}</b><br>Слой {m}"
-                           f"<br>Мощность по скважинам: "
-                           f"{th[th > 0].min() if (th > 0).any() else 0:.2f} … "
-                           f"{th.max():.2f} м<extra></extra>")))
+            hovertemplate=(f"<b>{name}</b><br>Слой {m}<extra></extra>")))
         if show_textures and patterns:
             pat = _find_pattern(name, patterns)
             if pat:
