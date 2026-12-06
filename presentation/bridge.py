@@ -75,9 +75,22 @@ class Bridge:
         result = self._repo.get(uid)['result']
         if not result:
             raise ValueError('Нет результатов распознавания')
-        profile = next((p for p in result['profiles'] if p['id'] == profile_id), None)
+        profile = next((p for p in result['profiles']
+                        if str(p['id']) == str(profile_id)), None)
         if profile is None:
             raise ValueError('Разрез не найден')
         return build_scene(profile)
 
     def storage_info(self): return str(self._repo.root)
+
+    def delete_document(self, uid):
+        if not self._lock.acquire(blocking=False):
+            return dict(ok=False, message='Дождитесь завершения обработки')
+        try:
+            warning = self._repo.delete(uid)
+            return dict(ok=True, warning=warning)
+        except Exception as e:
+            logging.exception('Delete document failed')
+            return dict(ok=False, message=str(e))
+        finally:
+            self._lock.release()

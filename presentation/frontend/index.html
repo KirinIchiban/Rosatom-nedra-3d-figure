@@ -1,12 +1,28 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoSection</title><link rel="icon" type="image/x-icon" href="assets/app.ico"><link rel="stylesheet" href="css/style.css"></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoSection</title><link rel="icon" type="image/x-icon" href="assets/app.ico"><link rel="stylesheet" href="css/style.css"><style>
+#tracedetails { display: none !important; }
+#docs .document-row { display: flex; align-items: center; gap: 6px; }
+#docs .document-row > .doc { flex: 1 1 0; min-width: 0; }
+#docs .document-row > button.document-remove {
+    box-sizing: border-box; width: 24px !important; height: 24px !important;
+    min-width: 24px !important; min-height: 24px !important;
+    max-width: 24px !important; max-height: 24px !important;
+    flex: 0 0 24px !important; padding: 0 !important; margin: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 400; line-height: 1;
+    border: 0; border-radius: 5px; background: transparent; color: #9ba8b4;
+    cursor: pointer;
+}
+#docs .document-row > button.document-remove:hover { color: #ef9b9b; background: rgba(230,115,115,.12); }
+#docs .document-row > button.document-remove:disabled { opacity: .3; cursor: not-allowed; }
+</style></head>
 <body>
 <header class="top"><div class="brand"><img class="brand-mark" src="assets/rosatom_mark.png" alt="Росатом"><div>GeoSection<small>Оцифровка геологических разрезов</small></div></div><span class="muted">Локальный режим · без интернета</span></header>
 <div class="toolbar"><button id="import" class="primary">Загрузить изображения</button><button id="process" disabled>Распознать</button><button id="export" class="export" disabled>Экспорт XLSX</button><div class="spacer"></div><button id="settings">Настройки</button></div>
 <div class="layout"><aside class="left"><h2>Загруженные файлы <span id="doccount" class="count">0</span></h2><div id="docs" class="doclist"></div><p class="hint">Выберите лист, чтобы открыть исходное изображение или сохранённую таблицу.</p></aside>
 <main><div class="mainhead"><div><h1 id="title">Геологические разрезы</h1><p id="subtitle">Загрузите изображение, затем запустите распознавание.</p></div><span id="mode" class="tag">НЕТ ДОКУМЕНТА</span></div>
-<nav aria-label="Рабочая область"><button data-tab="table">Таблица результатов</button><button data-tab="section" class="active">Исходный лист</button><button data-tab="three">3D-модель</button></nav>
-<div class="metrics"><div><small>Разрезы</small><strong id="np">—</strong></div><div><small>Скважины</small><strong id="nw">—</strong></div><div><small>Слои</small><strong id="nl">—</strong></div><div><small>Состояние</small><strong id="status">Ожидание</strong></div></div>
+<nav aria-label="Рабочая область"><button type="button" data-tab="table">Таблица результатов</button><button data-tab="section" class="active">Исходный лист</button><button data-tab="three">3D-модель</button></nav>
+<div class="metrics"><div><small>Разрезы</small><strong id="np">—</strong></div><div><small>Скважины</small><strong id="nw">—</strong></div><div><small>Слоёв (макс.)</small><strong id="nl">—</strong></div><div><small>Состояние</small><strong id="status">Ожидание</strong></div></div>
 <section id="section" class="pane"><div class="viewbar"><span>Исходное изображение <b id="dimensions"></b></span><div class="zoomtools"><button id="minus" aria-label="Уменьшить">−</button><span id="zoom">100%</span><button id="plus" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="boxes" aria-pressed="true">Границы разрезов</button></div></div><div id="viewport" class="viewport"><div id="empty"><p>Пока здесь пусто</p></div><div id="imagewrap" hidden><img id="source" alt="Исходный чертёж"><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div class="viewfoot"><span>Ctrl + колесо — масштаб · клик — ручная метка</span><span id="traceflag">Нет выбранной точки</span></div><details id="tracedetails" class="tracepanel" hidden>
     <div id="trace" class="trace"></div>
 </details></section>

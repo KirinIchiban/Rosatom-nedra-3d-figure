@@ -1,6 +1,15 @@
 
 'use strict';
 
+function cleanLithology(value) {
+    if (value == null) return value;
+    return String(value)
+        .replace(/^(?:(?:Требует проверки|Требуется проверка)\s*:\s*)+/i, '')
+        .replace(/\s*\(вариант\s+[^)]*\)/gi, '')
+        .trim() || 'Не определено';
+}
+
+
 const $ = id => document.getElementById(id);
 
 const state = {
@@ -88,6 +97,11 @@ function log(message, error = false) {
 // ==================================================
 
 function controls() {
+    // GEOSECTION_DELETE_CONTROLS
+    document.querySelectorAll('.document-remove').forEach(button => {
+        button.disabled = state.busy;
+    });
+
     const active = !!state.data;
 
     $('import').disabled = state.busy;
@@ -141,65 +155,110 @@ async function run(fn) {
 // СПИСОК ЗАГРУЖЕННЫХ ДОКУМЕНТОВ
 // ==================================================
 
+// GEOSECTION_DELETE_FIX
+function confirmDelete(name) {
+    const dialog = document.createElement('dialog');
+    const title = document.createElement('h3');
+    title.textContent = 'Удалить документ?';
+    const message = document.createElement('p');
+    message.textContent = name + ': локальная копия и результаты будут удалены. Исходный файл вне GeoSection не изменится.';
+    const cancel = document.createElement('button');
+    cancel.textContent = 'Отмена';
+    const yes = document.createElement('button');
+    yes.textContent = 'Удалить';
+    yes.style.marginLeft = '8px';
+    dialog.append(title, message, cancel, yes);
+    document.body.append(dialog);
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => {
+            const accepted = dialog.returnValue === 'delete';
+            dialog.remove();
+            resolve(accepted);
+        }, {once: true});
+        cancel.onclick = () => dialog.close('cancel');
+        yes.onclick = () => dialog.close('delete');
+        dialog.showModal();
+        cancel.focus();
+    });
+}
+
+async function deleteDocument(doc) {
+    if (state.busy || !await confirmDelete(doc.name) || state.busy) return;
+    await run(async () => {
+        const result = await api().delete_document(doc.id);
+        if (!result?.ok) throw new Error(result?.message || 'Не удалось удалить документ');
+        if (typeof processingTimes !== 'undefined') processingTimes.delete(doc.id);
+        if (state.data?.document.id === doc.id) {
+            ++state.epoch;
+            if (typeof modelRequest !== 'undefined') ++modelRequest;
+            state.data = null;
+            state.profile = null;
+            state.selected = null;
+            state.zoom = 1;
+            if (typeof tableFilter !== 'undefined') tableFilter = '';
+            $('source').removeAttribute('src');
+            $('imagewrap').hidden = true;
+            $('empty').hidden = false;
+            $('title').textContent = 'Геологические разрезы';
+            $('subtitle').textContent = 'Загрузите изображение, затем запустите распознавание.';
+            $('mode').textContent = 'НЕТ ДОКУМЕНТА';
+            $('dimensions').textContent = '';
+            $('zoom').textContent = '100%';
+            $('overlay').replaceChildren();
+            if ($('trace')) $('trace').textContent = '';
+            if ($('traceflag')) $('traceflag').textContent = 'Нет выбранной точки';
+            if ($('tracedetails')) $('tracedetails').open = false;
+            $('metadata').reset();
+            if (window.Plotly) window.Plotly.purge($('plot'));
+            $('plot').replaceChildren();
+            $('coordnote').textContent = 'Нет данных для 3D.';
+            metrics();
+            fillProfiles();
+            renderTable();
+            tab('section');
+            const remaining = (await api().list_documents()).filter(d => !d.demo);
+            if (remaining.length) {
+                if (typeof openDocument === 'function') await openDocument(remaining[0].id);
+                else await open(remaining[0].id);
+            }
+        }
+        await refresh();
+        log('Удалён документ: ' + doc.name + (result.warning ? '. ' + result.warning : ''), !!result.warning);
+    });
+}
+
 async function refresh() {
-
-    const docs = (
-        await api().list_documents()
-    ).filter(d => !d.demo);
-
+    const docs = (await api().list_documents()).filter(d => !d.demo);
     $('doccount').textContent = docs.length;
-
     const root = $('docs');
-
     root.replaceChildren();
-
     if (!docs.length) {
-
         const empty = document.createElement('p');
-
         empty.className = 'hint';
-
         empty.textContent = 'Пока здесь пусто';
-
         root.append(empty);
-
-        return;
     }
-
     for (const d of docs) {
-
-        const button = document.createElement('button');
-
-        button.type = 'button';
-
-        button.className =
-            'doc' +
-            (
-                d.id === state.data?.document.id
-                    ? ' selected'
-                    : ''
-            );
-
-        button.textContent = d.name;
-
+        const row = document.createElement('div');
+        row.className = 'document-row';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'doc' + (d.id === state.data?.document.id ? ' selected' : '');
+        b.textContent = d.name;
         const info = document.createElement('small');
-
-        info.textContent =
-            `${d.width} × ${d.height} px · ` +
-            (
-                d.has_result
-                    ? 'результат'
-                    : 'оригинал'
-            );
-
-        button.append(info);
-
-        button.onclick = () => {
-
-            run(() => openDocument(d.id));
-        };
-
-        root.append(button);
+        info.textContent = `${d.width} × ${d.height} px · ${d.has_result ? 'результат' : 'оригинал'}`;
+        b.append(info);
+        b.onclick = () => run(() => typeof openDocument === 'function' ? openDocument(d.id) : open(d.id));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'document-remove';
+        remove.textContent = '×';
+        remove.disabled = state.busy;
+        remove.title = 'Удалить ' + d.name;
+        remove.setAttribute('aria-label', remove.title);
+        remove.onclick = () => deleteDocument(d).catch(e => log(e.message || String(e), true));
+        row.append(b, remove);
+        root.append(row);
     }
 }
 
@@ -670,7 +729,7 @@ function renderTable() {
 
             const lithology = cell(
 
-                layer?.lithology,
+                cleanLithology(layer?.lithology),
 
                 'lithology'
             );

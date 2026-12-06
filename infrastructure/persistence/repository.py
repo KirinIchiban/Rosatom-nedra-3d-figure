@@ -58,3 +58,21 @@ class Repository:
     def save_result(self, uid, result):
         self.get(uid)
         with self.connect() as c: c.execute('UPDATE documents SET result=? WHERE id=?',(json.dumps(result,ensure_ascii=False,allow_nan=False),uid))
+
+    def delete(self, uid):
+        # Only a managed copy can be removed; never the user's source file.
+        with self.connect() as c:
+            row = c.execute('SELECT info FROM documents WHERE id=?', (uid,)).fetchone()
+            if not row:
+                raise ValueError('Документ не найден')
+            name = json.loads(row[0])['file_name']
+            path = self.originals / name
+            if (path.name != name or path.is_symlink() or
+                    path.resolve().parent != self.originals.resolve()):
+                raise ValueError('Недопустимый путь к локальной копии')
+            c.execute('DELETE FROM documents WHERE id=?', (uid,))
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            return 'Запись удалена, но локальную копию удалить не удалось.'
+        return ''

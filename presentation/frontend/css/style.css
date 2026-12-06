@@ -11,3 +11,10 @@
 button.primary{background:#33444f;border-color:#59777b}button.export:not(:disabled){background:#33444f;border-color:#799fa0}
 #process[aria-busy=true]{opacity:1;color:var(--text);cursor:wait;border-color:var(--accent)}
 #message[data-error=true]{color:#f0b3ad}#message{white-space:pre-wrap}
+
+/* GEOSECTION_BLOCK_UPDATE */
+.document-row { display: flex; align-items: center; gap: 4px; }
+.document-row .doc { flex: 1; min-width: 0; width: auto; }
+.document-remove { flex: 0 0 auto; padding: 4px 9px; background: transparent; color: #a9b8c1; font-size: 19px; }
+.document-remove:hover:not(:disabled) { color: #ef9b91; border-color: #ef9b91; }
+#tracedetails { display: none !important; }
