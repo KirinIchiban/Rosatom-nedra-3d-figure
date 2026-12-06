@@ -1,13 +1,14 @@
-# PyInstaller
+.venv/
+venv/
 build/
 dist/
-*.spec
-
-# Python
-.venv/
 __pycache__/
 *.pyc
-
-# IDE
-.idea/
-.vscode/
+*.log
+*.spec
+*.sqlite
+*.sqlite3
+*.db
+.env
+backup_delete_fix_*/
+GeoSection_delete_fix/

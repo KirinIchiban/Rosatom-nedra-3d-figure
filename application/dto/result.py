@@ -21,9 +21,9 @@ def validate_result(result):
             if well.get('water') is not None: number(well['water'])
             if well.get('x') is not None: number(well['x'])
             if well.get('y') is not None: number(well['y'])
-            for layer in well['layers']:
+            for index, layer in enumerate(well['layers']):
                 number(layer['bottom'])
-                if layer['bottom'] > previous: raise ValueError('Нарушен порядок подошв')
+                if layer['bottom'] > previous and index > 0: raise ValueError('Нарушен порядок подошв')
                 if not isinstance(layer.get('lithology'), str): raise ValueError('Нет описания слоя')
                 previous = layer['bottom']
     return result

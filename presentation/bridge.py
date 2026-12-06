@@ -1,14 +1,13 @@
-import base64, io, mimetypes, threading
+import base64, io, mimetypes, threading, logging
 from pathlib import Path
 from PIL import Image
 from application.services.demo import make_demo
 from application.use_cases.process_profile import process_document
-from infrastructure.computer_vision.stub import StubRecognizer
 from infrastructure.exporters.excel import export_excel
 
 class Bridge:
-    def __init__(self, repository, resources, recognizer=None):
-        self._repo=repository; self._resources=Path(resources); self._recognizer=recognizer or StubRecognizer(); self._lock=threading.Lock(); self._window=None
+    def __init__(self, repository, resources, recognizer):
+        self._repo=repository; self._resources=Path(resources); self._recognizer=recognizer; self._lock=threading.Lock(); self._window=None
 
     def list_documents(self): return self._repo.list()
 
@@ -57,7 +56,9 @@ class Bridge:
             if self._repo.get(uid)['document']['demo']: return dict(ok=False,message='Демо содержит готовые эталонные данные, распознавание не выполняется.')
             process_document(self._repo,self._recognizer,uid)
             return dict(ok=True)
-        except Exception as e: return dict(ok=False,message=str(e))
+        except Exception as e:
+            logging.exception('Recognition failed')
+            return dict(ok=False,message=f'{type(e).__name__}: {e}')
         finally: self._lock.release()
 
     def export(self,uid):
@@ -68,5 +69,15 @@ class Bridge:
         if not path: return None
         target=Path(path if isinstance(path,str) else path[0]); target=target.with_suffix('.xlsx') if target.suffix.lower()!='.xlsx' else target
         export_excel(result,self._resources/'demo/template.xlsx',target); return str(target)
+
+    def get_model(self, uid, profile_id):
+        from infrastructure.visualization.scene import build_scene
+        result = self._repo.get(uid)['result']
+        if not result:
+            raise ValueError('Нет результатов распознавания')
+        profile = next((p for p in result['profiles'] if p['id'] == profile_id), None)
+        if profile is None:
+            raise ValueError('Разрез не найден')
+        return build_scene(profile)
 
     def storage_info(self): return str(self._repo.root)

@@ -1,29 +1,19 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoSection</title><link rel="stylesheet" href="css/style.css"></head><body>
-<link rel="icon" type="image/png" href="assets/rosatom_mark.png">
-<header class="top">
-    <div class="brand">
-        <img
-            src="assets/rosatom_mark.png"
-            alt="Росатом"
-            class="brand-logo"
-        >
-        <div class="brand-text">
-            GEO<span>SECTION</span>
-            <small>РОСАТОМ НЕДРА · ГЕОЛОГИЧЕСКАЯ РАБОЧАЯ СТАНЦИЯ</small>
-        </div>
-    </div>
-
-    <div class="topright">
-        <span class="offline">● Локальный режим</span>
-        <span class="muted">WORKSPACE / 01</span>
-    </div>
-</header>
-<div class="toolbar"><button id="import" class="primary">＋ Импорт изображений</button><button id="demo">◈ Демо-проект</button><span class="sep"></span><button id="process" disabled>▷ Обработать</button><button id="export" disabled>↓ Экспорт XLSX</button><div class="spacer"></div><button id="storage">Хранилище</button></div>
-<div class="layout"><aside class="left"><div class="eyebrow">РАБОЧАЯ ОБЛАСТЬ</div><h2>Документы <span id="doccount" class="count">0</span></h2><div id="docs" class="doclist"></div><div class="leftfoot"><div class="eyebrow">МОДУЛИ</div><div class="module"><i></i>Импорт и хранение <span>готово</span></div><div class="module"><i class="amber"></i>Распознавание <span>stub</span></div><div class="module"><i></i>3D / экспорт <span>готово</span></div></div></aside>
-<main><div class="mainhead"><div><div class="eyebrow">АНАЛИЗ / ПРОЕКТ</div><h1 id="title">Обзор разреза</h1><p id="subtitle">Загрузите растровое изображение или откройте демонстрацию.</p></div><span id="mode" class="tag">НЕТ ДОКУМЕНТА</span></div><nav><button data-tab="section" class="active">01 / Разрез</button><button data-tab="table">02 / Данные</button><button data-tab="three">03 / 3D-модель</button></nav>
-<div id="section" class="pane"><div class="viewbar"><span>ИСХОДНЫЙ ЧЕРТЁЖ <b id="dimensions"></b></span><div><button id="minus">−</button><span id="zoom">100%</span><button id="plus">＋</button><button id="fit">Вписать</button></div></div><div id="viewport" class="viewport"><div id="empty"><div class="emptyicon">▧</div><h2>Откройте геологический лист</h2><p>PNG · JPG · WEBP · TIFF · BMP</p><button id="emptydemo">Посмотреть демонстрацию</button></div><div id="imagewrap" hidden><img id="source" alt="Исходный чертёж"><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div class="viewfoot"><span>Ctrl + колесо / кнопки — масштаб • прокрутка — перемещение</span><span id="traceflag">Нет выбранной точки</span></div></div>
-<div id="table" class="pane" hidden><div class="viewbar"><span>СТРУКТУРИРОВАННЫЕ ДАННЫЕ</span><select id="profile"></select></div><div class="tablewrap"><table><thead><tr><th>Скважина</th><th>Устье, м</th><th>Вода, м</th><th>Слой</th><th>Подошва, м</th><th>Литология</th></tr></thead><tbody id="rows"></tbody></table><p id="nodata" class="placeholder">Данные появятся после подключения распознавания.</p></div><div class="viewfoot">Нажмите на отметку подошвы, чтобы перейти к источнику.</div></div>
-<div id="three" class="pane" hidden><div class="viewbar"><span>ПРОСТРАНСТВЕННАЯ МОДЕЛЬ</span><select id="profile3"></select></div><div id="plot" class="plot"></div><div id="coordnote" class="viewfoot">Нет данных для 3D.</div></div>
-<div class="metrics"><div><small>ПРОФИЛИ</small><strong id="np">—</strong></div><div><small>СКВАЖИНЫ</small><strong id="nw">—</strong></div><div><small>СЛОИ</small><strong id="nl">—</strong></div><div><small>СОСТОЯНИЕ</small><strong id="status">Ожидание</strong></div></div></main>
-<aside class="right"><div class="eyebrow">ИНСПЕКТОР</div><h2>Параметры листа</h2><form id="metadata"><label>Название<input name="title" placeholder="Название профиля"></label><label>Легенда / приложение<input name="legend" placeholder="Например, приложение 10"></label><div class="twocol"><label>X, м/px<input name="scale_x" type="number" min="0" step="any" placeholder="—"></label><label>Y, м/px<input name="scale_y" type="number" min="0" step="any" placeholder="—"></label></div><label>Примечания<textarea name="notes" rows="3" placeholder="Дополнительные данные"></textarea></label><button id="save" disabled type="submit">Сохранить параметры</button></form><hr><div class="eyebrow">ПРОСЛЕЖИВАЕМОСТЬ</div><h2>Источник значения</h2><div id="trace" class="trace">Выберите слой в таблице или в 3D-сцене.</div><hr><div class="eyebrow">ЖУРНАЛ</div><div id="log" class="log" aria-live="polite">Система готова к импорту.</div></aside></div>
-<footer><span>GEOSECTION / ПРОТОТИП 0.1</span><span>Демонстрационные данные не являются результатом распознавания</span><span>LOCAL WORKSPACE</span></footer><script src="assets/plotly.min.js"></script><script src="js/app.js"></script></body></html>
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoSection</title><link rel="icon" type="image/x-icon" href="assets/app.ico"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<header class="top"><div class="brand"><img class="brand-mark" src="assets/rosatom_mark.png" alt="Росатом"><div>GeoSection<small>Оцифровка геологических разрезов</small></div></div><span class="muted">Локальный режим · без интернета</span></header>
+<div class="toolbar"><button id="import" class="primary">Загрузить изображения</button><button id="process" disabled>Распознать</button><button id="export" class="export" disabled>Экспорт XLSX</button><div class="spacer"></div><button id="settings">Настройки</button></div>
+<div class="layout"><aside class="left"><h2>Загруженные файлы <span id="doccount" class="count">0</span></h2><div id="docs" class="doclist"></div><p class="hint">Выберите лист, чтобы открыть исходное изображение или сохранённую таблицу.</p></aside>
+<main><div class="mainhead"><div><h1 id="title">Геологические разрезы</h1><p id="subtitle">Загрузите изображение, затем запустите распознавание.</p></div><span id="mode" class="tag">НЕТ ДОКУМЕНТА</span></div>
+<nav aria-label="Рабочая область"><button data-tab="table">Таблица результатов</button><button data-tab="section" class="active">Исходный лист</button><button data-tab="three">3D-модель</button></nav>
+<div class="metrics"><div><small>Разрезы</small><strong id="np">—</strong></div><div><small>Скважины</small><strong id="nw">—</strong></div><div><small>Слои</small><strong id="nl">—</strong></div><div><small>Состояние</small><strong id="status">Ожидание</strong></div></div>
+<section id="section" class="pane"><div class="viewbar"><span>Исходное изображение <b id="dimensions"></b></span><div class="zoomtools"><button id="minus" aria-label="Уменьшить">−</button><span id="zoom">100%</span><button id="plus" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="boxes" aria-pressed="true">Границы разрезов</button></div></div><div id="viewport" class="viewport"><div id="empty"><p>Пока здесь пусто</p></div><div id="imagewrap" hidden><img id="source" alt="Исходный чертёж"><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div class="viewfoot"><span>Ctrl + колесо — масштаб · клик — ручная метка</span><span id="traceflag">Нет выбранной точки</span></div><details id="tracedetails" class="tracepanel" hidden>
+    <div id="trace" class="trace"></div>
+</details></section>
+<section id="table" class="pane" hidden><div class="viewbar"><span id="tablecount">Все разрезы листа</span><label class="inline">Показать <select id="profile" aria-label="Фильтр разрезов"></select></label></div><div class="tablewrap"><table><thead><tr id="columns"></tr></thead><tbody id="rows"></tbody></table><p id="nodata" class="placeholder">Загрузите лист и выполните распознавание.</p></div><div id="tablewarning" class="viewfoot warning" hidden></div><div class="viewfoot">Одна строка — одна скважина. Экспорт включает все разрезы листа независимо от фильтра. Нажмите на подошву для проверки источника.</div></section>
+<section id="three" class="pane" hidden><div class="viewbar"><span>Пространственная визуализация</span><select id="profile3" aria-label="Профиль для 3D"></select></div><div id="plot" class="plot"></div><div id="coordnote" class="viewfoot">Нет данных для 3D.</div></section>
+</main></div>
+<footer><span id="message" role="status">Система готова к импорту.</span><button id="journal" aria-expanded="false">Журнал</button></footer>
+<section id="journalpanel" hidden><div id="log" class="log" aria-live="polite">Система готова к импорту.</div></section>
+<dialog id="settingsdialog"><div class="dialoghead"><h2>Настройки</h2><button id="closesettings" aria-label="Закрыть">Закрыть</button></div><h3>Параметры текущего листа</h3><p>Необязательно. Ручной масштаб пока не применяется пайплайном.</p><form id="metadata"><label>Название<input name="title" placeholder="Название листа"></label><label>Легенда / приложение<input name="legend" placeholder="Номер приложения"></label><div class="twocol"><label>X, м/px<input name="scale_x" type="number" min="0" step="any" placeholder="—"></label><label>Y, м/px<input name="scale_y" type="number" min="0" step="any" placeholder="—"></label></div><button id="save" type="submit" disabled>Сохранить параметры</button></form><hr><h3>Локальное хранилище</h3><p>Исходные изображения и результаты хранятся на этом компьютере.</p><button id="storage">Показать путь</button><p id="storagepath" class="path"></p></dialog>
+<script src="assets/plotly.min.js"></script><script src="js/app.js"></script></body></html>
