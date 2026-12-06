@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from plotly.utils import PlotlyJSONEncoder
-from .build_3d_model import build_figure, load_patterns
+from .build_3d_model import build_figure, load_patterns, LEGEND_WIDTH, AXIS_TICK_COLOR
 
 
 def _number(value):
@@ -107,10 +107,12 @@ def build_scene(profile):
     fig = build_figure(wells, spacing=50.0, width=60.0, smooth=False,
                        patterns=patterns, show_textures=bool(patterns))
     axis = dict(backgroundcolor='#202935', gridcolor='#48586a',
-                zerolinecolor='#48586a', color='#dce7ed', showbackground=True)
+                zerolinecolor='#48586a', color='#dce7ed', showbackground=True,
+                tickfont=dict(size=11, color=AXIS_TICK_COLOR),
+                tickcolor=AXIS_TICK_COLOR, ticks='outside')
     fig.update_layout(template='plotly_dark', paper_bgcolor='#191e26',
                       plot_bgcolor='#191e26', font=dict(color='#e0e5eb'),
-                      title=None, margin=dict(l=0, r=0, t=8, b=0),
+                      title=None, margin=dict(l=8, r=LEGEND_WIDTH, t=8, b=8, autoexpand=False),
                       scene=dict(xaxis=axis, yaxis=axis, zaxis=axis))
     obj = json.loads(json.dumps(_json_value(fig.to_plotly_json()), cls=PlotlyJSONEncoder))
     note = ('Блоковая модель · интерполяция между скважинами. '

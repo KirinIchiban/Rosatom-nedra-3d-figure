@@ -45,9 +45,7 @@ class SheetSplit:
     other_objects: list[DetectedObject] = field(default_factory=list)
 
 
-# ----------------------------------------------------------------------
 # Загрузка и маски
-# ----------------------------------------------------------------------
 def load_bgr(source: ImageSource) -> np.ndarray:
     if isinstance(source, np.ndarray):
         image = source.copy()
@@ -112,9 +110,7 @@ def _stamp_mask(bgr: np.ndarray) -> np.ndarray:
     return mask
 
 
-# ----------------------------------------------------------------------
 # Скважины — только внутренние якоря для поиска разрезов
-# ----------------------------------------------------------------------
 def find_wells(bgr: np.ndarray, frame: np.ndarray, seg_min: int = 30,
                merge_dx: float = 3.0, max_gap: int = 300, min_total: int = 110) -> list[Well]:
     ink = (bgr.min(axis=2) < 200).astype(np.uint8)
@@ -203,9 +199,7 @@ def cluster_wells(wells: list[Well], ink: np.ndarray, min_gap: int = 20) -> list
     return list(groups.values())
 
 
-# ----------------------------------------------------------------------
 # 1) Выращивание крупной области разреза во все стороны до пустых полос
-# ----------------------------------------------------------------------
 def _grow_region(ink: np.ndarray, x0: int, x1: int, y0: int, y1: int,
                  min_gap: int, row_gap: int) -> tuple[int, int, int, int]:
     h, w = ink.shape
@@ -265,9 +259,7 @@ def _merge_boxes(boxes: list[tuple], x_gap: int = 30, y_gap: int = 25) -> list[t
     return [tuple(m) for m in merged]
 
 
-# ----------------------------------------------------------------------
 # Главный вход: лист -> разрезы + other_objects
-# ----------------------------------------------------------------------
 def split_sheet(image: ImageSource, min_gap: int = 20, row_gap: int = 45,
                 attach_gap: int = 35) -> SheetSplit:
     """min_gap  — пустая вертикальная полоса между разрезами (по X);
@@ -336,9 +328,9 @@ def split_sheet(image: ImageSource, min_gap: int = 20, row_gap: int = 45,
     return SheetSplit(profiles=profiles, other_objects=others)
 
 
-# ----------------------------------------------------------------------
+
 # Сохранение
-# ----------------------------------------------------------------------
+
 def _save_png(path: Path, img: np.ndarray) -> None:
     ok, encoded = cv2.imencode(".png", img)
     if not ok:
@@ -391,7 +383,7 @@ def profiles_sorted(profiles: list[Profile]) -> list[Profile]:
 
 
 
-# ===== Детектор скважин (исходный алгоритм) =====
+# Детектор скважин (исходный алгоритм)
 import os
 
 os.environ["OPENCV_LOG_LEVEL"] = "ERROR"
@@ -915,10 +907,10 @@ def detect_wells(image, debug=False, scale=1.0, image_name=''):
         print(f"Отладочные изображения сохранены в: {debug_dir}")
 
     return wells if not debug else (wells, debug_img)
-# ===== Границы слоев (detect_layers_borders.py) =====
-# ============================================================
+# Границы слоев (detect_layers_borders.py)
+#
 #  ПАРАМЕТРЫ
-# ============================================================
+#
 _layers_BAND = 3
 _layers_LINE_LEN = 25
 _layers_ANGLES = (-35, -28, -21, -14, -7, 0, 7, 14, 21, 28, 35)
@@ -1241,7 +1233,7 @@ def _layers_band_debug(image, well, wi, res, debug_dir, image_name):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, col, 1)
     # cv2.imwrite(str(debug_dir / f"{image_name}debug_band_{wi}.png"), band)
 
-# ===== OCR и сопоставление подписей =====
+# OCR и сопоставление подписей
 import re
 import json
 import math
@@ -1447,9 +1439,9 @@ def _associate_wells(wells, numbers, cfg):
     return assigned, waters
 
 
-# ======================================================================
-# ===== Классификация материалов: patterns (основа) + impurities ======
-# ======================================================================
+#
+# Классификация материалов: patterns (основа) + impurities=
+#
 # Идея (кратко):
 #   1) эталоны из легенды -> «типы глифов» (форма+размер) + плотность + сигнатура штриховки;
 #   2) для интервала [y_start, y_end] строится ROI-полигон ПЛАСТА (между трассированными
@@ -1496,9 +1488,9 @@ class MaterialClass:
     variants: dict = field(default_factory=dict)
 
 
-# ----------------------------------------------------------------------
+
 # Признаки одной компоненты
-# ----------------------------------------------------------------------
+
 def _d_shape(F, cF):
     """(N,NF) x (k,NF) -> (N,k): нормированное расстояние формы (базовые признаки + патч 8x8)."""
     b = (((F[:, None, :_MAT_NB] - cF[None, :, :_MAT_NB]) / _MAT_SIGB) ** 2).mean(-1)
@@ -1574,9 +1566,9 @@ def _extract_components(ink, valid, gray=None, min_area=2):
                 cut=cutl[idx], bbox=stats[idx, :4].astype(int))
 
 
-# ----------------------------------------------------------------------
+
 # Штриховка: углы / шаг параллельных линий
-# ----------------------------------------------------------------------
+
 def _hatch_observation(ink, valid, thickness, min_strength=0.25, min_lines=3):
     """Длинные параллельные линии в ROI (почти горизонтальные игнорируем: это слоистость).
     Длина ядра подстраивается под мощность пласта, чтобы тонкие слои тоже имели шанс."""
@@ -1635,9 +1627,9 @@ def _hatch_match(obs, sig, s):
     return g
 
 
-# ----------------------------------------------------------------------
+
 # Загрузка эталонов (patterns / impurities)
-# ----------------------------------------------------------------------
+
 def _swatch_interior(bgr):
     """Срезает рамку свотча (длинные тёмные строки/столбцы у краёв)."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
@@ -1837,9 +1829,9 @@ def load_material_library(cfg=None, force=False):
     return lib
 
 
-# ----------------------------------------------------------------------
+
 # Контекст профиля: маски шума, коридоры стволов
-# ----------------------------------------------------------------------
+
 class MaterialContext:
     def __init__(self):
         self.cache_trace = {}
@@ -1971,9 +1963,9 @@ def build_material_context(image, wells, layer_results=None, text_quads=None, cf
     return ctx
 
 
-# ----------------------------------------------------------------------
+
 # ROI-полигон пласта
-# ----------------------------------------------------------------------
+
 class _Roi:
     pass
 
@@ -2078,9 +2070,9 @@ def _build_roi(ctx, well_id, well, top_b, bot_b, cfg):
     return roi
 
 
-# ----------------------------------------------------------------------
+
 # Метрика
-# ----------------------------------------------------------------------
+
 def _scaled_template(cls, scale):
     """Эталон растеризуется с тем же количеством пикселей, что и наблюдаемый символ.
     В частности, треугольник из 12px не сравнивается как идеальный вектор с треугольником 4px."""
@@ -2375,9 +2367,9 @@ def _classify_roi(ctx, roi, lib, cfg, prior):
     return out
 
 
-# ----------------------------------------------------------------------
+
 # Интервалы и верхний уровень
-# ----------------------------------------------------------------------
+
 def _build_intervals(well, res, cfg):
     ty, by = well['top_y'], well['bottom_y']
     all_y = [int(y) for y in res['all_y'] if ty + 2 < y < by - 2]
@@ -2527,9 +2519,9 @@ def classify_profile_materials(image, wells, layer_results, cfg=None, library=No
     return (ivs, dict(scale_prior=prior, context=ctx)) if return_info else ivs
 
 
-# ----------------------------------------------------------------------
+
 # Отладка
-# ----------------------------------------------------------------------
+
 def draw_materials_debug(image, wells, results, path=None, lib=None):
     """Рисует интервалы рядом со стволом: цвет = класс (по порядку), подпись = номер класса;
     таблица «номер -> имя» печатается в stdout (cv2.putText не умеет кириллицу)."""
@@ -2563,9 +2555,9 @@ def draw_materials_debug(image, wells, results, path=None, lib=None):
     return img, names
 
 
-# ======================================================================
-# ===== Экспорт в result.xlsx (формат по примеру «Разрез_1.xlsx») ======
-# ======================================================================
+#
+# Экспорт в result.xlsx (формат по примеру «Разрез_1.xlsx»)=
+#
 import dataclasses
 # Зависимость: openpyxl (только для записи/чтения xlsx).
 #
@@ -2587,7 +2579,7 @@ MATERIAL_NAMES_RU = {
     'weathering': 'Кора выветривания гранитов',
     'clay': 'Глины', 'gneiss': 'Гнейсы', 'diorite': 'Диориты', 'syenite': 'Сиениты',
 }
-IMPURITY_NAMES_RU = {   # творительный падеж после «с»
+IMPURITY_NAMES_RU = {
     'plant_frag': 'фрагментами растительной органики',
     'pyrite': 'пиритом',
     'wood_prints': 'отпечатками древесины',
@@ -2899,7 +2891,7 @@ def recover_profile_wells(crop, profile, scale=1.0):
                 result.append(q)
             elif result and len(result)>1:
                 r=min(result,key=lambda a:abs(a['x']-q['x']))
-                if abs(q['top_y']-r['top_y'])<=max(15,.055*h) and q['length_px']>=.6*np.median([a['length_px'] for a in result]):
+                if abs(q['top_y']-r['top_y'])<=max(15,.055*h) and q['length_px']>=.4*np.median([a['length_px'] for a in result]):
                     result.append(q)
     if len(anchors)==1 and not detected and w < 0.8*h: return []
     return sorted(result or detected,key=lambda q:q['x'])
@@ -3145,9 +3137,9 @@ def process_sheet(image, out_path='result.xlsx', cfg=None, ocr=None, library=Non
     return records if return_records else str(out_path)
 
 
-# ----------------------------------------------------------------------
+
 # Оценка качества извлечения (формулы для ТЗ)
-# ----------------------------------------------------------------------
+
 # Q_sym  = 1 - sum_i Lev(s_i^pred, s_i^true) / sum_i len(s_i^true)
 #          по всем числовым полям (номер, устье, УГВ, подошвы слоёв, границы оруднения), строки
 #          с 2 знаками после запятой; пропущенное поле считается полностью неверным.

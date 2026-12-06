@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import textwrap
 from pathlib import Path
 
 import cv2
@@ -72,6 +73,22 @@ WATER_LABEL_COLOR = '#92D3F7'
 TEXTURE_INK_COLOR = '#596677'
 PALE_MIX = 0.0  # The palette is already pastel.
 GAP_PENALTY = -0.60
+
+# Настройки отображения: отдельная область легенды справа.
+LEGEND_WIDTH = 340
+DEPTH_LABEL_COLOR = '#70D5FF'
+DEPTH_LABEL_SHADOW = '#16334D'
+AXIS_TICK_COLOR = '#F4C779'
+
+def _wrap_legend(text: str, width: int = 32, max_lines: int = 4) -> str:
+    text = re.sub(r'\s+', ' ', str(text).strip()) or 'Не определено'
+    lines = textwrap.wrap(text, width=width, break_long_words=True,
+                          break_on_hyphens=False)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1][:width - 2].rstrip() + ' …'
+    return '<br>'.join(lines)
+
 
 
 def _norm_desc(s: str) -> str:
@@ -516,8 +533,8 @@ def build_figure(wells, spacing=50.0, width=60.0, smooth=False,
     xs_w = [wi * spacing for wi in range(len(wells))]
     y0, y1 = -width / 2, width / 2
     y_rock = y0 - width * 0.10
-    y_water = y0 - width * 0.14
-    y_depth = y0 - width * 0.20
+    y_water = y0 - width * 0.16
+    y_depth = y0 - width * 0.30
     y_tex = y0 - 0.6                      # текстура чуть перед фронтальной гранью
     well_segs = [_well_intervals(w) for w in wells]
     units = correlate_units(well_segs)
@@ -547,7 +564,7 @@ def build_figure(wells, spacing=50.0, width=60.0, smooth=False,
         fig.add_trace(go.Mesh3d(
             x=X, y=Y, z=ZZ, i=I, j=J, k=K, color=_pale(rock_color(name, color_cache)),
             opacity=1.0, flatshading=True, lighting=dict(ambient=1.0, diffuse=0.18, specular=0.03, roughness=0.95),
-            name=name, legendgroup=name, showlegend=first,
+            name=_wrap_legend(name), legendgroup=name, showlegend=first,
             hovertemplate=(f"<b>{name}</b><br>Слой {m}<extra></extra>")))
         if show_textures and patterns:
             pat = _find_pattern(name, patterns)
@@ -666,10 +683,10 @@ def build_figure(wells, spacing=50.0, width=60.0, smooth=False,
                 'Подписи пород', 'rock',
                 True if show_rock_labels else 'legendonly', shadow_gap=0.5)
     _add_labels(fig, depth_lbl['x'], [y_depth] * len(depth_lbl['x']), depth_lbl['z'],
-                depth_lbl['text'], 10, '#f2f4f7', 'middle left',
+                depth_lbl['text'], 11, DEPTH_LABEL_COLOR, 'middle left',
                 'Подписи глубин (м)', 'depth',
                 True if show_depth_labels else 'legendonly',
-                shadow_gap=0.5, shadow_color='#3a3f45')
+                shadow_gap=0.7, shadow_color=DEPTH_LABEL_SHADOW)
 
     fig.update_layout(
         title='3D-блоковая модель: сплошной срез слоёв, линзы, УГВ',
@@ -677,8 +694,15 @@ def build_figure(wells, spacing=50.0, width=60.0, smooth=False,
                    xaxis_title='X, м (вдоль профиля)', yaxis_title='Y, м',
                    zaxis_title='Абсолютная отметка, м',
                    camera=dict(eye=dict(x=1.5, y=-1.8, z=0.5))),
-        legend=dict(itemsizing='constant'),
-        margin=dict(l=0, r=0, t=40, b=0))
+        legend=dict(x=1.01, y=1.0, xanchor='left', yanchor='top',
+                    orientation='v', itemsizing='constant', tracegroupgap=4,
+                    font=dict(size=11, color='#dce7ed'),
+                    bgcolor='#191e26', bordercolor='#39485a', borderwidth=1),
+        margin=dict(l=8, r=LEGEND_WIDTH, t=40, b=8, autoexpand=False))
+    fig.update_scenes(domain=dict(x=[0, 1], y=[0, 1]))
+    fig.update_scenes(**{axis: dict(tickfont=dict(size=11, color=AXIS_TICK_COLOR),
+                                    tickcolor=AXIS_TICK_COLOR, ticks='outside')
+                         for axis in ('xaxis', 'yaxis', 'zaxis')})
     return fig
 
 
